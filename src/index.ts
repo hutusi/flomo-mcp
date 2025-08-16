@@ -26,15 +26,15 @@ import {
 /**
  * Type alias for a note object.
  */
-type Note = { title: string, content: string };
+type Note = { content: string };
 
 /**
  * Simple in-memory storage for notes.
  * In a real implementation, this would likely be backed by a database.
  */
 const notes: { [id: string]: Note } = {
-  "1": { title: "First Note", content: "This is note 1" },
-  "2": { title: "Second Note", content: "This is note 2" }
+  "1": { content: "This is note 1" },
+  "2": { content: "This is note 2" }
 };
 
 /**
@@ -60,15 +60,15 @@ const server = new Server(
  * Each note is exposed as a resource with:
  * - A note:// URI scheme
  * - Plain text MIME type
- * - Human readable name and description (now including the note title)
+ * - Human readable name and description (now including the note content)
  */
 server.setRequestHandler(ListResourcesRequestSchema, async () => {
   return {
     resources: Object.entries(notes).map(([id, note]) => ({
       uri: `note:///${id}`,
       mimeType: "text/plain",
-      name: note.title,
-      description: `A text note: ${note.title}`
+      name: note.content.slice(0, 20) + "...", // Shorten name for display
+      description: `A text note: ${note.content}`
     })),
     tools: [
       {
@@ -124,16 +124,12 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         inputSchema: {
           type: "object",
           properties: {
-            title: {
-              type: "string",
-              description: "Title of the note"
-            },
             content: {
               type: "string",
               description: "Text content of the note"
             }
           },
-          required: ["title", "content"]
+          required: ["content"]
         }
       }
     ]
@@ -144,24 +140,30 @@ import { FlomoClient } from "./flomo.js";
 
 /**
  * Handler for the write_note tool.
- * Creates a new note with the provided title and content, and returns success message.
+ * Creates a new note with the provided content, and returns success message.
  */
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   switch (request.params.name) {
     case "write_note": {
       const content = String(request.params.arguments?.content);
       if (!content) {
-        throw new Error("Title and content are required");
+        throw new Error("Content are required");
       }
 
       const apiUrl = process.env.API_URL as string; // Replace with actual API URL
       const flomoClient = new FlomoClient({ apiUrl });
       const result = await flomoClient.writeNote({ content });
 
+      if (!result.memo || !result.memo.slug) {
+        throw new Error(`Failed to create note in flomo: ${result?.message || "Unknown error"}`);
+      }
+
+      const flomoUrl = `https://v.flomoapp.com/mine/?memo_id=${result.memo.slug}`;
+
       return {
         content: [{
           type: "text",
-          text: `Write note to flomo success: ${JSON.stringify(result)}`,
+          text: `Write note to flomo success, view it at: ${flomoUrl}`,
         }]
       };
     }
