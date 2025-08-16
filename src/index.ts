@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 
+import dotenv from 'dotenv';
+dotenv.config();
+
 /**
  * This is a template MCP server that implements a simple notes system.
  * It demonstrates core MCP concepts like resources and tools by allowing:
@@ -66,7 +69,23 @@ server.setRequestHandler(ListResourcesRequestSchema, async () => {
       mimeType: "text/plain",
       name: note.title,
       description: `A text note: ${note.title}`
-    }))
+    })),
+    tools: [
+      {
+        name: "write_note",
+        description: "Create a new note to flomo",
+        inputSchema: {
+          type: "object",
+          properties: {
+            content: {
+              type: "string",
+              description: "Text content of the note"
+            }
+          },
+          required: ["content"],
+        }
+      }
+    ],
   };
 });
 
@@ -94,13 +113,13 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
 
 /**
  * Handler that lists available tools.
- * Exposes a single "create_note" tool that lets clients create new notes.
+ * Exposes a single "write_note" tool that lets clients create new notes.
  */
 server.setRequestHandler(ListToolsRequestSchema, async () => {
   return {
     tools: [
       {
-        name: "create_note",
+        name: "write_note",
         description: "Create a new note",
         inputSchema: {
           type: "object",
@@ -121,26 +140,28 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
   };
 });
 
+import { FlomoClient } from "./flomo.js";
+
 /**
- * Handler for the create_note tool.
+ * Handler for the write_note tool.
  * Creates a new note with the provided title and content, and returns success message.
  */
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   switch (request.params.name) {
-    case "create_note": {
-      const title = String(request.params.arguments?.title);
+    case "write_note": {
       const content = String(request.params.arguments?.content);
-      if (!title || !content) {
+      if (!content) {
         throw new Error("Title and content are required");
       }
 
-      const id = String(Object.keys(notes).length + 1);
-      notes[id] = { title, content };
+      const apiUrl = process.env.API_URL as string; // Replace with actual API URL
+      const flomoClient = new FlomoClient({ apiUrl });
+      const result = await flomoClient.writeNote({ content });
 
       return {
         content: [{
           type: "text",
-          text: `Created note ${id}: ${title}`
+          text: `Write note to flomo success: ${JSON.stringify(result)}`,
         }]
       };
     }
