@@ -1,7 +1,21 @@
 #!/usr/bin/env node
 
 import dotenv from 'dotenv';
-dotenv.config();
+// dotenv.config();
+
+function parseArgs() {
+  const args: Record<string, string> = {};
+  process.argv.slice(2).forEach((arg) => {
+    if (arg.startsWith('--')) {
+      const [key, value] = arg.slice(2).split('=');
+      args[key] = value || '';
+    }
+  });
+  return args;
+}
+
+const args = parseArgs();
+const apiUrl = args.flomo_api_url || process.env.FLOMO_API_URL || "";
 
 /**
  * This is a template MCP server that implements a simple notes system.
@@ -145,12 +159,16 @@ import { FlomoClient } from "./flomo.js";
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   switch (request.params.name) {
     case "write_note": {
+      if (!apiUrl) {
+        throw new Error("API URL is not configured");
+      }
+
       const content = String(request.params.arguments?.content);
       if (!content) {
         throw new Error("Content are required");
       }
 
-      const apiUrl = process.env.API_URL as string; // Replace with actual API URL
+      // const apiUrl = process.env.API_URL as string; // Replace with actual API URL
       const flomoClient = new FlomoClient({ apiUrl });
       const result = await flomoClient.writeNote({ content });
 
